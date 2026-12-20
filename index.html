@@ -51,8 +51,9 @@
         .tab-btn { flex: 1; padding: 8px 4px; font-size: 0.88rem; border: none; background: transparent; color: var(--text-sub); font-weight: 700; border-radius: 8px; cursor: pointer; transition: all 0.2s; text-align: center; }
         .tab-btn.active { background: var(--card-bg); color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
 
-        .swipe-wrapper { width: 100%; position: relative; overflow: hidden; min-height: 360px; box-sizing: border-box; transition: height 0.2s ease; }
-        .swipe-container { display: flex; width: 200%; transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); will-change: transform; align-items: flex-start; box-sizing: border-box; }
+        .swipe-wrapper { width: 100%; position: relative; overflow: hidden; min-height: 360px; box-sizing: border-box; transition: height 0.2s ease; touch-action: pan-y; }
+        .swipe-container { display: flex; width: 200%; transition: transform 0.28s cubic-bezier(0.25, 1, 0.5, 1); will-change: transform; align-items: flex-start; box-sizing: border-box; }
+        .swipe-container.dragging { transition: none; }
 
         .swipe-pane { width: 50%; flex-shrink: 0; box-sizing: border-box; opacity: 0; transition: opacity 0.2s ease; pointer-events: none; visibility: hidden; padding: 0 2px; }
         .swipe-pane.active-pane { opacity: 1; pointer-events: auto; visibility: visible; height: auto; }
@@ -78,9 +79,13 @@
         .sunday-item-btn.disabled { background: #f1f5f9; color: #94a3b8; border-color: var(--border); cursor: not-allowed; opacity: 0.7; }
         .sunday-item-btn.event-locked { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
 
-        .sunday-date-text { font-size: 0.85rem; font-weight: 800; color: var(--primary); line-height: 1.3; }
+        .sunday-date-text { font-size: 0.85rem; font-weight: 800; color: var(--primary); line-height: 1.3; white-space: pre-wrap; }
         .sunday-item-btn.active .sunday-date-text { color: var(--accent); }
         .sunday-item-btn.event-locked .sunday-date-text { color: #9a3412; }
+
+        .sunday-venue-text { color: #1d4ed8; font-weight: 900; }
+        .sunday-item-btn.active .sunday-venue-text { color: #0f766e; }
+        .sunday-item-btn.event-locked .sunday-venue-text { color: #b45309; }
 
         .sunday-event-note { font-size: 0.82rem; font-weight: 800; color: #9a3412; line-height: 1.35; word-break: keep-all; overflow-wrap: break-word; }
 
@@ -190,7 +195,7 @@
     <div id="admin-panel" class="admin-panel hidden">
         <h3>🔒 관리자 설정 및 회원 관리</h3>
 
-        <h3 style="margin-top:6px;">📍 일요일 운동 장소 지정 (0월 0일 일요운동(장소))</h3>
+        <h3 style="margin-top:6px;">📍 일요일 운동 장소 지정 (0월 0일  일요운동 - 장소)</h3>
         <div class="admin-input-group">
             <select id="venue-date-select"></select>
             <select id="venue-preset-select" onchange="onVenuePresetChange()">
@@ -384,9 +389,9 @@
 
     function formatSundayTitle(dStr) {
         const mdMatch = dStr.match(/(\d{1,2})월\s*(\d{1,2})일/);
-        const base = mdMatch ? `${mdMatch[1]}월 ${mdMatch[2]}일 일요운동` : dStr.replace(/^\d{4}년\s*/, '');
+        const base = mdMatch ? `${mdMatch[1]}월 ${mdMatch[2]}일  일요운동` : dStr.replace(/^\d{4}년\s*/, '');
         const venue = getVenueForDate(dStr);
-        return venue ? `${base}(${venue})` : base;
+        return venue ? `${base} - <span class="sunday-venue-text">${venue}</span>` : base;
     }
 
     function updateSwipeWrapperHeight() {
@@ -740,17 +745,101 @@
         const container = document.getElementById('swipe-container');
         const checkinBtn = document.getElementById('tab-checkin-btn');
         const statsBtn = document.getElementById('tab-stats-btn');
+        const statsHidden = (yearStatsVisibility[selectedStatsYear] === false && !isAdminLoggedIn);
+
+        if (index === 1 && statsHidden) index = 0;
 
         checkinBtn.classList.toggle('active', index === 0);
         statsBtn.classList.toggle('active', index === 1);
         document.getElementById('pane-checkin').classList.toggle('active-pane', index === 0);
         document.getElementById('pane-stats').classList.toggle('active-pane', index === 1);
+        container.classList.remove('dragging');
         container.style.transform = index === 0 ? 'translateX(0%)' : 'translateX(-50%)';
 
         if (index === 0) renderSundayVerticalList();
         else renderStats();
         updateSwipeWrapperHeight();
     }
+
+    /* 좌우 스와이프 제스처 지원 */
+    (function bindSwipeGesture() {
+        const wrapper = document.getElementById('swipe-wrapper');
+        const container = document.getElementById('swipe-container');
+        let startX = 0, startY = 0, deltaX = 0, isHorizontalSwipe = false, tracking = false;
+
+        function onStart(clientX, clientY) {
+            startX = clientX;
+            startY = clientY;
+            deltaX = 0;
+            isHorizontalSwipe = false;
+            tracking = true;
+            container.classList.add('dragging');
+        }
+
+        function onMove(clientX, clientY, e) {
+            if (!tracking) return;
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            if (!isHorizontalSwipe && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                isHorizontalSwipe = true;
+            }
+            if (!isHorizontalSwipe) return;
+            if (e && e.cancelable) e.preventDefault();
+
+            const statsHidden = (yearStatsVisibility[selectedStatsYear] === false && !isAdminLoggedIn);
+            if ((activePaneIndex === 0 && dx > 0) || (activePaneIndex === 1 && dx < 0) || (activePaneIndex === 0 && statsHidden)) {
+                deltaX = dx * 0.25;
+            } else {
+                deltaX = dx;
+            }
+            const basePct = activePaneIndex === 0 ? 0 : -50;
+            const width = wrapper.clientWidth || 1;
+            container.style.transform = `translateX(calc(${basePct}% + ${(deltaX / width) * 50}%))`;
+        }
+
+        function onEnd() {
+            if (!tracking) return;
+            tracking = false;
+            container.classList.remove('dragging');
+            const threshold = (wrapper.clientWidth || 300) * 0.22;
+            if (isHorizontalSwipe && Math.abs(deltaX) > threshold) {
+                if (deltaX < 0 && activePaneIndex === 0) switchTab(1);
+                else if (deltaX > 0 && activePaneIndex === 1) switchTab(0);
+                else switchTab(activePaneIndex);
+            } else {
+                switchTab(activePaneIndex);
+            }
+        }
+
+        wrapper.addEventListener('touchstart', e => {
+            if (e.touches.length !== 1) return;
+            onStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        wrapper.addEventListener('touchmove', e => {
+            if (e.touches.length !== 1) return;
+            onMove(e.touches[0].clientX, e.touches[0].clientY, e);
+        }, { passive: false });
+
+        wrapper.addEventListener('touchend', onEnd);
+        wrapper.addEventListener('touchcancel', onEnd);
+
+        let mouseDown = false;
+        wrapper.addEventListener('mousedown', e => {
+            if (e.button !== 0 || e.target.closest('button, input, select')) return;
+            mouseDown = true;
+            onStart(e.clientX, e.clientY);
+        });
+        window.addEventListener('mousemove', e => {
+            if (!mouseDown) return;
+            onMove(e.clientX, e.clientY, null);
+        });
+        window.addEventListener('mouseup', () => {
+            if (!mouseDown) return;
+            mouseDown = false;
+            onEnd();
+        });
+    })();
 
     /* 관리자 장소 설정 */
     function onVenuePresetChange() {
@@ -791,7 +880,7 @@
         list.innerHTML = entries.length
             ? entries.map(([d, v]) => `
                 <div class="admin-member-row">
-                    <span>${d.replace(/^\d{4}년\s*/, '')} → <b>${v}</b></span>
+                    <span>${d.replace(/^\d{4}년\s*/, '')} → <b class="sunday-venue-text">${v}</b></span>
                     <button type="button" onclick="removeSundayVenue('${d}')">삭제</button>
                 </div>
             `).join('')
