@@ -125,8 +125,6 @@
         .stats-excel-table tbody td { padding: 6px 3px; border: 1px solid #cbd5e1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
         .stats-excel-table tbody tr:nth-child(even) { background: #f8fafc; }
         .stats-excel-table tbody tr.top-1 { background: #fef9c3; }
-        .stats-excel-table tbody tr.top-2 { background: #f1f5f9; }
-        .stats-excel-table tbody tr.top-3 { background: #ffedd5; }
 
         .col-rank { width: 15%; color: var(--accent); font-weight: 800; }
         .col-name { width: 19%; color: var(--primary); font-weight: 800; }
@@ -138,6 +136,15 @@
 
         .admin-panel { background: var(--primary); color: white; padding: 12px; border-radius: 10px; margin-top: 12px; margin-bottom: 10px; }
         .admin-panel h3 { margin: 0 0 8px 0; font-size: 0.92rem; color: #38bdf8; }
+
+        .admin-section { background: #0f172a; border: 1px solid #334155; border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+        .admin-section summary { list-style: none; cursor: pointer; padding: 9px 11px; font-size: 0.86rem; font-weight: 800; color: #38bdf8; display: flex; justify-content: space-between; align-items: center; user-select: none; }
+        .admin-section summary::-webkit-details-marker { display: none; }
+        .admin-section summary::after { content: "▼"; font-size: 0.72rem; color: #94a3b8; transition: transform 0.2s; }
+        .admin-section[open] summary::after { transform: rotate(180deg); }
+        .admin-section-body { padding: 8px 10px 10px; border-top: 1px solid #1e293b; }
+        .admin-scroll-list { max-height: 165px; overflow-y: auto; padding-right: 2px; -webkit-overflow-scrolling: touch; }
+
         .admin-input-group { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
         .admin-input-group input, .admin-input-group select { flex: 1; min-width: 110px; padding: 8px 10px; border-radius: 6px; border: none; font-size: 0.85rem; outline: none; color: #0f172a; background: #ffffff; }
         .admin-input-group button { background: var(--accent); color: white; border: none; padding: 8px 12px; border-radius: 6px; font-weight: 800; cursor: pointer; white-space: nowrap; }
@@ -195,50 +202,71 @@
     <div id="admin-panel" class="admin-panel hidden">
         <h3>🔒 관리자 설정 및 회원 관리</h3>
 
-        <h3 style="margin-top:6px;">📍 일요일 운동 장소 지정 (0월 0일  일요운동 - 장소)</h3>
-        <div class="admin-input-group">
-            <select id="venue-date-select"></select>
-            <select id="venue-preset-select" onchange="onVenuePresetChange()">
-                <option value="부천종합운동장">부천종합운동장</option>
-                <option value="인천대공원">인천대공원</option>
-                <option value="custom">직접 입력</option>
-            </select>
-            <input type="text" id="venue-custom-input" placeholder="기타 장소 입력" class="hidden">
-            <button type="button" onclick="saveSundayVenue()" style="background:#0284c7;">장소 저장</button>
-        </div>
-        <div id="admin-venue-list" style="margin-bottom:10px;"></div>
+        <details class="admin-section" open>
+            <summary>📍 일요일 운동 장소 지정 (0월 0일  일요운동 - 장소)</summary>
+            <div class="admin-section-body">
+                <div class="admin-input-group">
+                    <select id="venue-date-select"></select>
+                    <select id="venue-preset-select" onchange="onVenuePresetChange()">
+                        <option value="부천종합운동장">부천종합운동장</option>
+                        <option value="인천대공원">인천대공원</option>
+                        <option value="custom">직접 입력</option>
+                    </select>
+                    <input type="text" id="venue-custom-input" placeholder="기타 장소 입력" class="hidden">
+                    <button type="button" onclick="saveSundayVenue()" style="background:#0284c7;">장소 저장</button>
+                </div>
+                <div id="admin-venue-list" class="admin-scroll-list"></div>
+            </div>
+        </details>
 
-        <h3 style="margin-top:10px;">📊 연도별 누적현황 표시/숨기기</h3>
-        <div class="admin-input-group">
-            <select id="stats-year-select" onchange="onStatsYearChange()"></select>
-            <select id="year-visibility-select">
-                <option value="show">보이기</option>
-                <option value="hide">숨기기</option>
-            </select>
-            <button type="button" onclick="saveYearStatsVisibility()" style="background:#059669;">설정 적용</button>
-        </div>
+        <details class="admin-section">
+            <summary>📊 연도별 누적현황 표시/숨기기</summary>
+            <div class="admin-section-body">
+                <div class="admin-input-group" style="margin-bottom:0;">
+                    <select id="stats-year-select" onchange="onStatsYearChange()"></select>
+                    <select id="year-visibility-select">
+                        <option value="show">보이기</option>
+                        <option value="hide">숨기기</option>
+                    </select>
+                    <button type="button" onclick="saveYearStatsVisibility()" style="background:#059669;">설정 적용</button>
+                </div>
+            </div>
+        </details>
 
-        <h3 style="margin-top:10px;">📌 일요일 공식대회·행사 등록 (출석체크 제한)</h3>
-        <div class="admin-input-group">
-            <select id="event-date-select"></select>
-            <input type="text" id="event-title-input" placeholder="예: 4/4공식대회(2026인천마라톤)">
-            <button type="button" onclick="saveDateEvent()" style="background:#d97706;">행사 등록</button>
-        </div>
-        <div id="admin-event-list" style="margin-bottom:10px;"></div>
+        <details class="admin-section">
+            <summary>📌 일요일 공식대회·행사 등록 (출석체크 제한)</summary>
+            <div class="admin-section-body">
+                <div class="admin-input-group">
+                    <select id="event-date-select"></select>
+                    <input type="text" id="event-title-input" placeholder="예: 4/4공식대회(2026인천마라톤)">
+                    <button type="button" onclick="saveDateEvent()" style="background:#d97706;">행사 등록</button>
+                </div>
+                <div id="admin-event-list" class="admin-scroll-list"></div>
+            </div>
+        </details>
 
-        <h3 style="margin-top:10px;">🔑 관리자 비밀번호 변경</h3>
-        <div class="admin-input-group">
-            <input type="password" id="new-admin-password" placeholder="새 비밀번호 입력">
-            <button type="button" onclick="changePassword()" style="background:#059669;">비밀번호 변경</button>
-        </div>
+        <details class="admin-section">
+            <summary>🔑 관리자 비밀번호 변경</summary>
+            <div class="admin-section-body">
+                <div class="admin-input-group" style="margin-bottom:0;">
+                    <input type="password" id="new-admin-password" placeholder="새 비밀번호 입력">
+                    <button type="button" onclick="changePassword()" style="background:#059669;">비밀번호 변경</button>
+                </div>
+            </div>
+        </details>
 
-        <h3 style="margin-top:12px;">👥 회원 추가/삭제</h3>
-        <div class="admin-input-group">
-            <input type="text" id="new-member-name" placeholder="추가할 회원 이름 입력">
-            <button type="button" onclick="addMember()">회원 추가</button>
-        </div>
-        <div id="admin-member-list"></div>
-        <button type="button" onclick="hideAdminPanelOnly()" style="width:100%; margin-top:10px; background:#475569; color:white; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:800;">하단 설정창 접기 (출석체크는 유지)</button>
+        <details class="admin-section">
+            <summary>👥 회원 추가/삭제</summary>
+            <div class="admin-section-body">
+                <div class="admin-input-group">
+                    <input type="text" id="new-member-name" placeholder="추가할 회원 이름 입력">
+                    <button type="button" onclick="addMember()">회원 추가</button>
+                </div>
+                <div id="admin-member-list" class="admin-scroll-list"></div>
+            </div>
+        </details>
+
+        <button type="button" onclick="hideAdminPanelOnly()" style="width:100%; margin-top:6px; background:#475569; color:white; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:800;">하단 설정창 접기 (출석체크는 유지)</button>
     </div>
 
     <div class="footer-setting-box">
@@ -724,7 +752,7 @@
                     </thead>
                     <tbody>
                         ${rows.map((r, i) => `
-                            <tr class="${i === 0 ? 'top-1' : i === 1 ? 'top-2' : i === 2 ? 'top-3' : ''}">
+                            <tr class="${i === 0 ? 'top-1' : ''}">
                                 <td class="col-rank">${i + 1}</td>
                                 <td class="col-name">${r.name}</td>
                                 <td class="col-w">${r.w}</td>
@@ -761,7 +789,6 @@
         updateSwipeWrapperHeight();
     }
 
-    /* 좌우 스와이프 제스처 지원 */
     (function bindSwipeGesture() {
         const wrapper = document.getElementById('swipe-wrapper');
         const container = document.getElementById('swipe-container');
@@ -841,7 +868,6 @@
         });
     })();
 
-    /* 관리자 장소 설정 */
     function onVenuePresetChange() {
         const preset = document.getElementById('venue-preset-select').value;
         const customInput = document.getElementById('venue-custom-input');
@@ -887,7 +913,6 @@
             : `<div style="font-size:0.78rem; color:#94a3b8;">등록된 장소가 없습니다.</div>`;
     }
 
-    /* 관리자 연도별 누적현황 표시/숨기기 */
     function initYearStatsControls() {
         const yearSel = document.getElementById('stats-year-select');
         const visSel = document.getElementById('year-visibility-select');
@@ -919,7 +944,6 @@
         renderStats();
     }
 
-    /* 관리자 행사·비밀번호·회원 관리 */
     function saveDateEvent() {
         if (!isAdminLoggedIn) return alert("관리자 모드에서만 가능합니다.");
         const dKey = document.getElementById('event-date-select').value;
@@ -999,8 +1023,10 @@
         `).join('');
     }
 
+    const adminPanelEl = document.getElementById('admin-panel');
+    adminPanelEl.addEventListener('toggle', updateSwipeWrapperHeight, true);
+
     document.getElementById('admin-open-btn').addEventListener('click', () => {
-        const panel = document.getElementById('admin-panel');
         if (!isAdminLoggedIn) {
             const input = prompt("관리자 비밀번호를 입력하세요:");
             if (input === null) return;
@@ -1008,11 +1034,11 @@
             isAdminLoggedIn = true;
             sessionStorage.setItem('sunday_admin_logged_in', 'true');
             syncAdminUIState();
-            panel.classList.remove('hidden');
+            adminPanelEl.classList.remove('hidden');
         } else {
-            panel.classList.toggle('hidden');
+            adminPanelEl.classList.toggle('hidden');
         }
-        if (!panel.classList.contains('hidden')) {
+        if (!adminPanelEl.classList.contains('hidden')) {
             renderAdminVenueList();
             initYearStatsControls();
             renderAdminEventList();
