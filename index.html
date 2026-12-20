@@ -157,6 +157,8 @@
 
         .admin-member-row { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 6px 10px; border-radius: 6px; margin-bottom: 5px; font-size: 0.82rem; border: 1px solid #334155; gap: 8px; }
         .admin-member-row button { background: var(--danger); color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+        .admin-row-actions { display: flex; gap: 4px; flex-shrink: 0; }
+        .admin-edit-btn { background: #0284c7 !important; color: #ffffff !important; }
 
         .footer-setting-box { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; padding-top: 8px; border-top: 1.5px solid var(--border); }
         .footer-hint { font-size: 0.73rem; color: #64748b; font-weight: 600; }
@@ -239,13 +241,14 @@
             </div>
         </details>
 
-        <details class="admin-section">
+        <details class="admin-section" open>
             <summary>📌 일요일 공식대회·행사 등록 (출석체크 제한)</summary>
             <div class="admin-section-body">
                 <div class="admin-input-group">
                     <select id="event-date-select"></select>
                     <input type="text" id="event-title-input" placeholder="예: 4/4공식대회(2026인천마라톤)">
-                    <button type="button" onclick="saveDateEvent()" style="background:#d97706;">행사 등록</button>
+                    <button type="button" id="event-save-btn" onclick="saveDateEvent()" style="background:#d97706;">행사 등록</button>
+                    <button type="button" id="event-cancel-btn" onclick="cancelEventEdit()" class="hidden" style="background:#64748b;">취소</button>
                 </div>
                 <div id="admin-event-list" class="admin-scroll-list"></div>
             </div>
@@ -377,6 +380,7 @@
     let adminPassword = safeStorageGet('sunday_admin_pwd') || "1234";
     let isAdminLoggedIn = sessionStorage.getItem('sunday_admin_logged_in') === 'true';
     let adminSearchKeyword = "";
+    let editingEventKey = "";
 
     let selectedDateStr = normalizeKoreanFullDate(safeStorageGet('sunday_selected_date')) || "";
     let checkinSelectedMonth = safeStorageGet('sunday_selected_month') || (String(new Date().getMonth() + 1) + "월");
@@ -479,6 +483,7 @@
     function logoutAdminMode() {
         isAdminLoggedIn = false;
         sessionStorage.removeItem('sunday_admin_logged_in');
+        resetEventForm();
         syncAdminUIState();
     }
 
@@ -968,22 +973,67 @@
         renderStats();
     }
 
+    function resetEventForm() {
+        editingEventKey = "";
+        document.getElementById('event-title-input').value = '';
+        document.getElementById('event-save-btn').textContent = '행사 등록';
+        document.getElementById('event-save-btn').style.background = '#d97706';
+        document.getElementById('event-cancel-btn').classList.add('hidden');
+    }
+
+    function editDateEvent(dKey) {
+        if (!isAdminLoggedIn) return alert("관리자 모드에서만 가능합니다.");
+        const normalizedKey = normalizeKoreanFullDate(dKey);
+        const currentTitle = getEventForDate(normalizedKey);
+
+        editingEventKey = normalizedKey;
+        const sel = document.getElementById('event-date-select');
+        if (Array.from(sel.options).some(opt => opt.value === normalizedKey)) {
+            sel.value = normalizedKey;
+        }
+        const input = document.getElementById('event-title-input');
+        input.value = currentTitle;
+        input.focus();
+
+        const saveBtn = document.getElementById('event-save-btn');
+        saveBtn.textContent = '수정 반영';
+        saveBtn.style.background = '#0284c7';
+        document.getElementById('event-cancel-btn').classList.remove('hidden');
+        updateSwipeWrapperHeight();
+    }
+
+    function cancelEventEdit() {
+        resetEventForm();
+        updateSwipeWrapperHeight();
+    }
+
     function saveDateEvent() {
         if (!isAdminLoggedIn) return alert("관리자 모드에서만 가능합니다.");
-        const dKey = document.getElementById('event-date-select').value;
+        const selectedKey = normalizeKoreanFullDate(document.getElementById('event-date-select').value);
         const title = document.getElementById('event-title-input').value.trim();
-        if (!dKey) return;
-        if (!title) delete dateEvents[dKey];
-        else dateEvents[dKey] = title;
+        if (!selectedKey) return;
+
+        if (!title) {
+            delete dateEvents[selectedKey];
+            if (editingEventKey && editingEventKey !== selectedKey) delete dateEvents[editingEventKey];
+        } else {
+            if (editingEventKey && editingEventKey !== selectedKey) {
+                delete dateEvents[editingEventKey];
+            }
+            dateEvents[selectedKey] = title;
+        }
+
         safeStorageSet('sunday_events_v26', JSON.stringify(dateEvents));
-        document.getElementById('event-title-input').value = '';
+        resetEventForm();
         renderAdminEventList();
         renderSundayVerticalList();
     }
 
     function removeDateEvent(dKey) {
         if (!isAdminLoggedIn) return;
-        delete dateEvents[dKey];
+        const normalizedKey = normalizeKoreanFullDate(dKey);
+        delete dateEvents[normalizedKey];
+        if (editingEventKey === normalizedKey) resetEventForm();
         safeStorageSet('sunday_events_v26', JSON.stringify(dateEvents));
         renderAdminEventList();
         renderSundayVerticalList();
@@ -992,13 +1042,19 @@
     function renderAdminEventList() {
         const sel = document.getElementById('event-date-select');
         const list = document.getElementById('admin-event-list');
+        const prevVal = sel.value;
         sel.innerHTML = allSundays.map(d => `<option value="${d}">${d.replace(/^\d{4}년\s*/, '')}</option>`).join('');
+        if (prevVal && allSundays.includes(prevVal)) sel.value = prevVal;
+
         const entries = Object.entries(dateEvents);
         list.innerHTML = entries.length
             ? entries.map(([d, t]) => `
                 <div class="admin-member-row">
                     <span>${d.replace(/^\d{4}년\s*/, '')} → <b>${t}</b></span>
-                    <button type="button" onclick="removeDateEvent('${d}')">삭제</button>
+                    <div class="admin-row-actions">
+                        <button type="button" class="admin-edit-btn" onclick="editDateEvent('${d}')">수정</button>
+                        <button type="button" onclick="removeDateEvent('${d}')">삭제</button>
+                    </div>
                 </div>
             `).join('')
             : `<div style="font-size:0.78rem; color:#94a3b8;">등록된 행사가 없습니다.</div>`;
