@@ -68,7 +68,13 @@
 
         .event-banner { background: #fff7ed; border: 1.5px solid #fdba74; color: #9a3412; border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 0.85rem; font-weight: 800; text-align: center; line-height: 1.4; }
 
-        .stats-current-date-box { text-align: center; font-size: 0.9rem; font-weight: 800; color: var(--accent); margin-top: 6px; margin-bottom: 8px; letter-spacing: -0.3px; }
+        .stats-current-date-box { text-align: center; font-size: 0.9rem; font-weight: 800; color: var(--accent); margin-top: 6px; margin-bottom: 6px; letter-spacing: -0.3px; }
+
+        .score-rule-box { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; font-size: 0.74rem; font-weight: 800; }
+        .score-rule-badge { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: #f8fafc; }
+        .score-rule-badge.w { color: #059669; background: #f0fdf4; border-color: #bbf7d0; }
+        .score-rule-badge.a { color: #0284c7; background: #f0f9ff; border-color: #bae6fd; }
+        .score-rule-badge.c { color: #d97706; background: #fffbeb; border-color: #fde68a; }
 
         .sunday-list-box { background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
         .sunday-list-title { font-size: 0.85rem; font-weight: 800; color: var(--primary); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -673,7 +679,7 @@
                         <div class="btn-group">
                             <button type="button" class="${cur === 10 ? 'active-score' : ''}" onclick="setScore('${m.name}', 10)">운동(10)</button>
                             <button type="button" class="${cur === 5 ? 'active-score' : ''}" onclick="setScore('${m.name}', 5)">참석(5)</button>
-                            <button type="button" class="${cur === 99 ? 'active-score' : ''}" onclick="setScore('${m.name}', 99)">대회</button>
+                            <button type="button" class="${cur === 99 ? 'active-score' : ''}" onclick="setScore('${m.name}', 99)">대회(10)</button>
                             <button type="button" onclick="setScore('${m.name}', 0)">취소</button>
                         </div>
                     </div>
@@ -714,6 +720,14 @@
 
         dateBox.innerText = `[ ${selectedStatsYear}년 ${statsSelectedMonth} 누적현황 ]`;
 
+        const ruleHtml = `
+            <div class="score-rule-box">
+                <span class="score-rule-badge w">운동참석(+10점)</span>
+                <span class="score-rule-badge a">참석(+5점)</span>
+                <span class="score-rule-badge c">대회(+10점)</span>
+            </div>
+        `;
+
         const statMap = new Map();
         globalMembers.forEach(m => statMap.set(m.name, { name: m.name, w: 0, a: 0, c: 0, pts: 0 }));
 
@@ -724,7 +738,7 @@
             const st = statMap.get(l.name);
             if (l.score === 10) { st.w += 1; st.pts += 10; }
             else if (l.score === 5) { st.a += 1; st.pts += 5; }
-            else if (l.score === 99) { st.c += 1; }
+            else if (l.score === 99) { st.c += 1; st.pts += 10; }
         });
 
         const rows = Array.from(statMap.values())
@@ -732,12 +746,22 @@
             .sort((a, b) => b.pts - a.pts || b.w - a.w || a.name.localeCompare(b.name, 'ko'));
 
         if (rows.length === 0) {
-            listEl.innerHTML = `<div class="loading">${selectedStatsYear}년 ${statsSelectedMonth} 집계 기록이 없습니다.</div>`;
+            listEl.innerHTML = ruleHtml + `<div class="loading">${selectedStatsYear}년 ${statsSelectedMonth} 집계 기록이 없습니다.</div>`;
             updateSwipeWrapperHeight();
             return;
         }
 
-        listEl.innerHTML = `
+        let prevPts = null;
+        let currentRank = 0;
+        const rankedRows = rows.map((r, i) => {
+            if (prevPts === null || r.pts < prevPts) {
+                currentRank = i + 1;
+                prevPts = r.pts;
+            }
+            return { ...r, rank: currentRank };
+        });
+
+        listEl.innerHTML = ruleHtml + `
             <div class="excel-sheet-wrap">
                 <table class="stats-excel-table">
                     <thead>
@@ -751,9 +775,9 @@
                         </tr>
                     </thead>
                     <tbody>
-                        ${rows.map((r, i) => `
-                            <tr class="${i === 0 ? 'top-1' : ''}">
-                                <td class="col-rank">${i + 1}</td>
+                        ${rankedRows.map(r => `
+                            <tr class="${r.rank === 1 ? 'top-1' : ''}">
+                                <td class="col-rank">${r.rank}</td>
                                 <td class="col-name">${r.name}</td>
                                 <td class="col-w">${r.w}</td>
                                 <td class="col-a">${r.a}</td>
