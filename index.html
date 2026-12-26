@@ -285,7 +285,7 @@
 </div>
 
 <script>
-    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw-mKHXCrPVHi2xOWhUSwF43mEfr1bAHGGY0Kby3rKX70skpcXEQVSbMfxBGgh4ZO9OFg/exec";
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyeRfF_BbeBXjRcgkTJW2t-HRThbCfzyrQ_JYlZcvaE56iN0pd7xZs0GX5BPbWjXAs6Hw/exec";
 
     const DEFAULT_MEMBERS = [
         { name: "곽병우" }, { name: "권용문" }, { name: "김경기" }, { name: "김귀동" }, { name: "김기중" },
@@ -376,6 +376,7 @@
     let dateEvents = JSON.parse(safeStorageGet('sunday_events_v26')) || {};
     let sundayVenues = JSON.parse(safeStorageGet('sunday_venues_v26')) || {};
     let yearStatsVisibility = JSON.parse(safeStorageGet('stats_year_visibility_v26')) || { 2026: true, 2027: true };
+    let syncQueue = JSON.parse(safeStorageGet('sunday_sync_queue_v26')) || [];
 
     let adminPassword = safeStorageGet('sunday_admin_pwd') || "1234";
     let isAdminLoggedIn = sessionStorage.getItem('sunday_admin_logged_in') === 'true';
@@ -708,7 +709,7 @@
         safeStorageSet('sunday_logs_v26', JSON.stringify(globalLogs));
         renderSundayVerticalList();
         renderStats();
-        syncLogsToServer(name, selectedDateStr, score, month);
+        enqueueAndSync({ action: "saveLog", name, date: selectedDateStr, score, month });
     }
 
     function renderStats() {
@@ -906,7 +907,7 @@
 
     function saveSundayVenue() {
         if (!isAdminLoggedIn) return alert("관리자 모드에서만 가능합니다.");
-        const dateKey = document.getElementById('venue-date-select').value;
+        const dateKey = normalizeKoreanFullDate(document.getElementById('venue-date-select').value);
         const preset = document.getElementById('venue-preset-select').value;
         const venue = preset === 'custom' ? document.getElementById('venue-custom-input').value.trim() : preset;
         if (!dateKey) return;
@@ -915,14 +916,16 @@
         safeStorageSet('sunday_venues_v26', JSON.stringify(sundayVenues));
         renderAdminVenueList();
         renderSundayVerticalList();
+        enqueueAndSync({ action: "saveVenues", venues: sundayVenues });
     }
 
     function removeSundayVenue(dateKey) {
         if (!isAdminLoggedIn) return;
-        delete sundayVenues[dateKey];
+        delete sundayVenues[normalizeKoreanFullDate(dateKey)];
         safeStorageSet('sunday_venues_v26', JSON.stringify(sundayVenues));
         renderAdminVenueList();
         renderSundayVerticalList();
+        enqueueAndSync({ action: "saveVenues", venues: sundayVenues });
     }
 
     function renderAdminVenueList() {
@@ -971,6 +974,7 @@
         safeStorageSet('stats_year_visibility_v26', JSON.stringify(yearStatsVisibility));
         applyStatsTabVisibility();
         renderStats();
+        enqueueAndSync({ action: "saveYearVisibility", yearStatsVisibility });
     }
 
     function resetEventForm() {
@@ -1027,6 +1031,7 @@
         resetEventForm();
         renderAdminEventList();
         renderSundayVerticalList();
+        enqueueAndSync({ action: "saveEvents", events: dateEvents });
     }
 
     function removeDateEvent(dKey) {
@@ -1037,6 +1042,7 @@
         safeStorageSet('sunday_events_v26', JSON.stringify(dateEvents));
         renderAdminEventList();
         renderSundayVerticalList();
+        enqueueAndSync({ action: "saveEvents", events: dateEvents });
     }
 
     function renderAdminEventList() {
@@ -1068,6 +1074,7 @@
         safeStorageSet('sunday_admin_pwd', nextPwd);
         document.getElementById('new-admin-password').value = '';
         alert("비밀번호가 변경되었습니다.");
+        enqueueAndSync({ action: "savePassword", password: nextPwd });
     }
 
     function addMember() {
@@ -1081,6 +1088,7 @@
         document.getElementById('new-member-name').value = '';
         renderAdminMemberList();
         renderSundayVerticalList();
+        enqueueAndSync({ action: "saveMembers", members: globalMembers });
     }
 
     function removeMember(name) {
@@ -1090,6 +1098,7 @@
         safeStorageSet('sunday_members_v26', JSON.stringify(globalMembers));
         renderAdminMemberList();
         renderSundayVerticalList();
+        enqueueAndSync({ action: "saveMembers", members: globalMembers });
     }
 
     function renderAdminMemberList() {
@@ -1127,22 +1136,44 @@
         updateSwipeWrapperHeight();
     });
 
-    async function syncLogsToServer(name, date, score, month) {
+    function enqueueAndSync(payload) {
         if (!GOOGLE_SCRIPT_URL) return;
+        const item = { ...payload, adminPassword };
+        if (item.action === "saveLog") {
+            syncQueue = syncQueue.filter(q => !(q.action === "saveLog" && q.name === item.name && q.date === item.date));
+        } else {
+            syncQueue = syncQueue.filter(q => q.action !== item.action);
+        }
+        syncQueue.push(item);
+        safeStorageSet('sunday_sync_queue_v26', JSON.stringify(syncQueue));
+        flushSyncQueue();
+    }
+
+    let isFlushingQueue = false;
+    async function flushSyncQueue() {
+        if (!GOOGLE_SCRIPT_URL || isFlushingQueue || syncQueue.length === 0) return;
+        isFlushingQueue = true;
         try {
-            await fetch(GOOGLE_SCRIPT_URL, {
-                method: "POST",
-                mode: "no-cors",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "saveLog", name, date, score, month })
-            });
+            while (syncQueue.length > 0) {
+                const current = syncQueue[0];
+                await fetch(GOOGLE_SCRIPT_URL, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify(current)
+                });
+                syncQueue.shift();
+                safeStorageSet('sunday_sync_queue_v26', JSON.stringify(syncQueue));
+            }
         } catch (e) {}
+        finally { isFlushingQueue = false; }
     }
 
     async function loadServerData() {
         if (!GOOGLE_SCRIPT_URL) return;
+        await flushSyncQueue();
         try {
-            const res = await fetch(GOOGLE_SCRIPT_URL);
+            const res = await fetch(GOOGLE_SCRIPT_URL, { cache: "no-store" });
             const data = await res.json();
             if (Array.isArray(data.logs) && data.logs.length > 0) {
                 globalLogs = normalizeLogsList(data.logs);
@@ -1153,7 +1184,30 @@
                 sortMembers();
                 safeStorageSet('sunday_members_v26', JSON.stringify(globalMembers));
             }
+            if (data.venues && typeof data.venues === "object") {
+                sundayVenues = data.venues;
+                safeStorageSet('sunday_venues_v26', JSON.stringify(sundayVenues));
+            }
+            if (data.events && typeof data.events === "object") {
+                dateEvents = data.events;
+                safeStorageSet('sunday_events_v26', JSON.stringify(dateEvents));
+            }
+            if (data.yearStatsVisibility && typeof data.yearStatsVisibility === "object") {
+                yearStatsVisibility = data.yearStatsVisibility;
+                safeStorageSet('stats_year_visibility_v26', JSON.stringify(yearStatsVisibility));
+            }
+            if (data.adminPassword) {
+                adminPassword = String(data.adminPassword).trim();
+                safeStorageSet('sunday_admin_pwd', adminPassword);
+            }
         } catch (e) {}
+        syncAdminUIState();
+        if (!adminPanelEl.classList.contains('hidden')) {
+            renderAdminVenueList();
+            initYearStatsControls();
+            renderAdminEventList();
+            renderAdminMemberList();
+        }
         renderSundayVerticalList();
         renderStats();
     }
